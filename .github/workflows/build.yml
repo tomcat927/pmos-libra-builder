@@ -1,0 +1,114 @@
+name: Build postmarketOS for Xiaomi Mi 4c (libra)
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "pmOS 频道 (edge / v26.06 / v25.12)"
+        required: true
+        default: "edge"
+      ui:
+        description: "UI（服务器请用 console）"
+        required: true
+        default: "console"
+      extra_packages:
+        description: "额外包，逗号分隔（默认带 openssh）"
+        required: true
+        default: "openssh"
+      password:
+        description: "临时登录密码（仅测试用）"
+        required: true
+        default: "pmos1234"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: 释放磁盘空间
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL 2>/dev/null || true
+          sudo apt-get clean
+          df -h
+
+      - name: 安装依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3 python3-pip git openssl curl xz-utils \
+            android-tools-adb android-tools-fastboot
+
+      - name: 安装 pmbootstrap
+        run: |
+          git clone --depth=1 https://gitlab.postmarketos.org/postMarketOS/pmbootstrap.git "$HOME/pmbootstrap" 2>/dev/null || \
+          git clone --depth=1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/bin"
+          ln -sf "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: 克隆 pmaports + 写配置
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          pmbootstrap --version
+          # 优先取对应频道分支，取不到则用默认分支
+          git clone --depth=1 --branch "${{ inputs.channel }}" \
+            https://gitlab.postmarketos.org/postmarketOS/pmaports.git "$HOME/pmaports" 2>/dev/null || \
+          git clone --depth=1 https://gitlab.postmarketos.org/postmarketOS/pmaports.git "$HOME/pmaports"
+          mkdir -p "$HOME/.config" "$HOME/.local/var/pmbootstrap"
+          cat > "$HOME/.config/pmbootstrap_v3.cfg" <<EOF
+          [pmbootstrap]
+          aports = $HOME/pmaports
+          build_default_device_arch = True
+          device = xiaomi-libra
+          extra_packages = ${{ inputs.extra_packages }}
+          hostname = libra
+          is_default_channel = False
+          jobs = 4
+          locale = C.UTF-8
+          service_manager = openrc
+          ssh_keys = False
+          sudo_timer = False
+          timezone = Asia/Shanghai
+          ui = ${{ inputs.ui }}
+          user = user
+          work = $HOME/.local/var/pmbootstrap
+
+          [providers]
+
+          [mirrors]
+          alpine = https://mirrors.tuna.tsinghua.edu.cn/alpine/
+          pmaports = https://mirror.postmarketos.org/postmarketos/
+          EOF
+          printf '8\n' > "$HOME/.local/var/pmbootstrap/version" || true
+          pmbootstrap status
+
+      - name: 构建镜像（split，便于 fastboot 分刷）
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          pmbootstrap -q -y install --split --no-recommends --no-firewall \
+            --password "${{ inputs.password }}"
+
+      - name: 导出并压缩产物
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          pmbootstrap export || true
+          mkdir -p out
+          sudo cp -L /tmp/postmarketOS-export/* out/ 2>/dev/null || true
+          # 兜底：从 rootfs chroot 的 boot 目录取 boot.img
+          B="$HOME/.local/var/pmbootstrap/chroot_rootfs_xiaomi-libra/boot"
+          if [ -d "$B" ]; then sudo cp -L "$B"/boot.img* out/ 2>/dev/null || true; fi
+          sudo chown -R "$(id -u):$(id -g)" out 2>/dev/null || true
+          for f in out/*.img; do [ -e "$f" ] && xz -0 -T0 "$f"; done
+          sha256sum out/* > out/SHA256SUMS.txt 2>/dev/null || true
+          ls -lh out
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: pmos-libra-${{ inputs.channel }}-${{ inputs.ui }}
+          path: out/*
+          if-no-files-found: warn
+          compression-level: 0
