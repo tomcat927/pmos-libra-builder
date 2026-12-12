@@ -86,7 +86,9 @@ jobs:
       - name: 构建镜像（split，详细输出）
         run: |
           export PATH="$HOME/.local/bin:$PATH"
-          pmbootstrap -y --details-to-stdout install --split --no-recommends --no-firewall \
+          # libra 是 fastboot 设备：官方 flasher 用合并镜像（flash_rootfs=$IMAGE 合并，flash_kernel=boot.img）
+          # 因此不传 --split（split 的 512MB -boot.img 塞不进 64MB 的 boot 分区）
+          pmbootstrap -y --details-to-stdout install --no-recommends --no-firewall \
             --password "${{ inputs.password }}"
 
       - name: 失败时导出 pmbootstrap 日志
