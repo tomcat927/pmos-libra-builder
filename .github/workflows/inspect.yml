@@ -1,0 +1,21 @@
+name: inspect pmaports libra
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: clone & inspect
+        run: |
+          git clone --depth=1 https://gitlab.nura.eco/nura/pmaports.git pmaports 2>/dev/null || \
+          git clone --depth=1 https://gitlab.postmarketos.org/postMarketOS/pmaports.git pmaports
+          echo "=== paths matching xiaomi-libra ==="
+          find pmaports -ipath '*xiaomi-libra*' | sort
+          echo "=== who references firmware-xiaomi-libra ==="
+          grep -rIl 'firmware-xiaomi-libra' pmaports | sort | head -30
+          echo "=== device-xiaomi-libra APKBUILD ==="
+          for f in $(find pmaports -ipath '*device-xiaomi-libra*/APKBUILD'); do echo "----- $f -----"; cat "$f"; done
+          echo "=== any firmware-xiaomi-libra APKBUILD? ==="
+          for f in $(find pmaports -ipath '*firmware-xiaomi-libra*'); do echo "----- $f -----"; [ -f "$f" ] && cat "$f"; done
