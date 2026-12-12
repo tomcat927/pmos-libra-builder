@@ -49,34 +49,32 @@ jobs:
           ln -sf "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: 克隆 pmaports + 写配置
+      - name: 初始化 pmbootstrap（非交互）
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           pmbootstrap --version
-          # pmbootstrap 3.13 期望 pmaports 的 remote 是 gitlab.nura.eco/nura/pmaports；
-          # 据此克隆，失败再退回旧地址并把 remote 改成期望的 URL。
-          if ! git clone --depth=1 https://gitlab.nura.eco/nura/pmaports.git "$HOME/pmaports" 2>/dev/null; then
-            git clone --depth=1 https://gitlab.postmarketos.org/postMarketOS/pmaports.git "$HOME/pmaports"
-            git -C "$HOME/pmaports" remote set-url origin https://gitlab.nura.eco/nura/pmaports.git || true
-          fi
-          git -C "$HOME/pmaports" remote -v
           mkdir -p "$HOME/.config"
           cat > "$HOME/.config/pmbootstrap_v3.cfg" <<EOF
           [pmbootstrap]
-          aports = $HOME/pmaports
-          build_default_device_arch = True
           device = xiaomi-libra
+          ui = ${{ inputs.ui }}
+          user = user
           extra_packages = ${{ inputs.extra_packages }}
           hostname = libra
-          jobs = 4
-          locale = C.UTF-8
+          timezone = Asia/Shanghai
           service_manager = openrc
           ssh_keys = False
           sudo_timer = False
-          timezone = Asia/Shanghai
-          ui = ${{ inputs.ui }}
-          user = user
+          jobs = 4
+          locale = C.UTF-8
+          build_default_device_arch = True
           EOF
+          # 用空的默认回答走完 init：以配置里的 device/ui 作默认，创建 work 目录并克隆 pmaports
+          yes '' | pmbootstrap -q -y init
+          pmbootstrap config device xiaomi-libra
+          pmbootstrap config ui "${{ inputs.ui }}"
+          pmbootstrap config user user
+          pmbootstrap config extra_packages "${{ inputs.extra_packages }}"
           pmbootstrap status
 
       - name: 构建镜像（split，便于 fastboot 分刷）
