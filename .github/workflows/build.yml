@@ -69,7 +69,6 @@ jobs:
           locale = C.UTF-8
           build_default_device_arch = True
           EOF
-          # 用空的默认回答走完 init：以配置里的 device/ui 作默认，创建 work 目录并克隆 pmaports
           yes '' | pmbootstrap -q -y init
           pmbootstrap config device xiaomi-libra
           pmbootstrap config ui "${{ inputs.ui }}"
@@ -77,11 +76,19 @@ jobs:
           pmbootstrap config extra_packages "${{ inputs.extra_packages }}"
           pmbootstrap status
 
-      - name: 构建镜像（split，便于 fastboot 分刷）
+      - name: 构建镜像（split，详细输出）
         run: |
           export PATH="$HOME/.local/bin:$PATH"
-          pmbootstrap -q -y install --split --no-recommends --no-firewall \
+          pmbootstrap -y --details-to-stdout install --split --no-recommends --no-firewall \
             --password "${{ inputs.password }}"
+
+      - name: 失败时导出 pmbootstrap 日志
+        if: failure()
+        run: |
+          echo "===== pmbootstrap log tail ====="
+          tail -n 250 "$HOME/.local/var/pmbootstrap/log.txt" 2>/dev/null || true
+          echo "===== disk ====="; df -h
+          echo "===== workdir ====="; ls -la "$HOME/.local/var/pmbootstrap" 2>/dev/null || true
 
       - name: 导出并压缩产物
         run: |
@@ -89,7 +96,6 @@ jobs:
           pmbootstrap export || true
           mkdir -p out
           sudo cp -L /tmp/postmarketOS-export/* out/ 2>/dev/null || true
-          # 兜底：从 rootfs chroot 的 boot 目录取 boot.img
           B="$HOME/.local/var/pmbootstrap/chroot_rootfs_xiaomi-libra/boot"
           if [ -d "$B" ]; then sudo cp -L "$B"/boot.img* out/ 2>/dev/null || true; fi
           sudo chown -R "$(id -u):$(id -g)" out 2>/dev/null || true
