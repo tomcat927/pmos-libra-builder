@@ -68,6 +68,7 @@ jobs:
           jobs = 4
           locale = C.UTF-8
           build_default_device_arch = True
+          build_pkgs_on_install = True
           EOF
           yes '' | pmbootstrap -q -y init
           pmbootstrap config device xiaomi-libra
@@ -75,6 +76,12 @@ jobs:
           pmbootstrap config user user
           pmbootstrap config extra_packages "${{ inputs.extra_packages }}"
           pmbootstrap status
+
+      - name: 预构建 archived 固件包（二进制仓库缺失）
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          # firmware-xiaomi-libra 在 pmaports/device/archived，proprietary 不预编译，需本地构建
+          pmbootstrap -y build firmware-xiaomi-libra || pmbootstrap -y --details-to-stdout build firmware-xiaomi-libra
 
       - name: 构建镜像（split，详细输出）
         run: |
