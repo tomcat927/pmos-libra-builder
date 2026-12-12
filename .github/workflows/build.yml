@@ -44,7 +44,7 @@ jobs:
       - name: 安装 pmbootstrap
         run: |
           git clone --depth=1 https://gitlab.postmarketos.org/postMarketOS/pmbootstrap.git "$HOME/pmbootstrap" 2>/dev/null || \
-          git clone --depth=1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          git clone --depth=1 https://gitlab.postmarketos.org/postMarketOS/pmbootstrap.git "$HOME/pmbootstrap"
           mkdir -p "$HOME/.local/bin"
           ln -sf "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
@@ -53,11 +53,14 @@ jobs:
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           pmbootstrap --version
-          # 优先取对应频道分支，取不到则用默认分支
-          git clone --depth=1 --branch "${{ inputs.channel }}" \
-            https://gitlab.postmarketos.org/postmarketOS/pmaports.git "$HOME/pmaports" 2>/dev/null || \
-          git clone --depth=1 https://gitlab.postmarketos.org/postmarketOS/pmaports.git "$HOME/pmaports"
-          mkdir -p "$HOME/.config" "$HOME/.local/var/pmbootstrap"
+          # pmbootstrap 3.13 期望 pmaports 的 remote 是 gitlab.nura.eco/nura/pmaports；
+          # 据此克隆，失败再退回旧地址并把 remote 改成期望的 URL。
+          if ! git clone --depth=1 https://gitlab.nura.eco/nura/pmaports.git "$HOME/pmaports" 2>/dev/null; then
+            git clone --depth=1 https://gitlab.postmarketos.org/postMarketOS/pmaports.git "$HOME/pmaports"
+            git -C "$HOME/pmaports" remote set-url origin https://gitlab.nura.eco/nura/pmaports.git || true
+          fi
+          git -C "$HOME/pmaports" remote -v
+          mkdir -p "$HOME/.config"
           cat > "$HOME/.config/pmbootstrap_v3.cfg" <<EOF
           [pmbootstrap]
           aports = $HOME/pmaports
@@ -65,7 +68,6 @@ jobs:
           device = xiaomi-libra
           extra_packages = ${{ inputs.extra_packages }}
           hostname = libra
-          is_default_channel = False
           jobs = 4
           locale = C.UTF-8
           service_manager = openrc
@@ -74,15 +76,7 @@ jobs:
           timezone = Asia/Shanghai
           ui = ${{ inputs.ui }}
           user = user
-          work = $HOME/.local/var/pmbootstrap
-
-          [providers]
-
-          [mirrors]
-          alpine = https://mirrors.tuna.tsinghua.edu.cn/alpine/
-          pmaports = https://mirror.postmarketos.org/postmarketos/
           EOF
-          printf '8\n' > "$HOME/.local/var/pmbootstrap/version" || true
           pmbootstrap status
 
       - name: 构建镜像（split，便于 fastboot 分刷）
