@@ -19,3 +19,7 @@ jobs:
           for f in $(find pmaports -ipath '*device-xiaomi-libra*/APKBUILD'); do echo "----- $f -----"; cat "$f"; done
           echo "=== any firmware-xiaomi-libra APKBUILD? ==="
           for f in $(find pmaports -ipath '*firmware-xiaomi-libra*'); do echo "----- $f -----"; [ -f "$f" ] && cat "$f"; done
+          echo "=== deviceinfo ==="
+          cat pmaports/device/archived/device-xiaomi-libra/deviceinfo
+          echo "=== flash-related grep ==="
+          grep -iE 'flash|partition|boot' pmaports/device/archived/device-xiaomi-libra/deviceinfo
